@@ -1,0 +1,18 @@
+[Unit]
+Description=Sistema de Segurança de Cofre Inteligente IoT
+After=network.target
+
+[Service]
+Type=simple
+User=aluno
+WorkingDirectory=/home/aluno/projeto-iot
+ExecStart=/home/aluno/projeto-iot/venv/bin/python /home/aluno/projeto-iot/app.py
+Restart=always
+RestartSec=5
+Environment=PYTHONUNBUFFERED=1
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
+

@@ -1,0 +1,32 @@
+# Ambientes virtuais Python
+venv/
+.venv/
+env/
+
+# Cache e bytecode Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Banco de dados SQLite local gerado em execução
+*.db
+*.sqlite
+*.sqlite3
+cofre_auditoria.db
+
+# Variáveis de ambiente e logs
+.env
+*.log
+
+# Arquivos de sistema e IDEs
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Rascunhos e anotações locais (mantendo requirements-*.txt versionados)
+3. Cofre _ Armário. Para isso....txt
+Plano de Ação - Configuração Raspberry Pi 2 Model B e Projeto Web IoT.txt

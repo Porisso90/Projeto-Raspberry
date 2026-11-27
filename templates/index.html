@@ -1,0 +1,1671 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cofre Inteligente • Sistema Tático de Defesa IoT</title>
+    <style>
+        :root {
+            --bg-base: #060911;
+            --bg-card: #0d1527;
+            --bg-card-sub: #17233d;
+            --border-color: #273754;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            
+            --color-desarmado: #38bdf8;
+            --color-desarmado-bg: rgba(56, 189, 248, 0.12);
+            --color-armado: #22c55e;
+            --color-armado-bg: rgba(34, 197, 94, 0.14);
+            --color-bomba: #ef4444;
+            --color-bomba-bg: rgba(239, 68, 68, 0.22);
+            --color-warning: #f59e0b;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: var(--bg-base);
+            color: var(--text-main);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 1.5rem 1rem 3rem;
+            position: relative;
+        }
+
+        /* Tremor na tela por erro de fio */
+        body.screen-shake {
+            animation: shake 0.45s cubic-bezier(.36,.07,.19,.97) both;
+        }
+
+        @keyframes shake {
+            10%, 90% { transform: translate3d(-3px, 0, 0); }
+            20%, 80% { transform: translate3d(5px, 0, 0); }
+            30%, 50%, 70% { transform: translate3d(-6px, 0, 0); }
+            40%, 60% { transform: translate3d(6px, 0, 0); }
+        }
+
+        /* Alerta crítico pulsante quando tempo < 6s */
+        body.critical-emergency {
+            animation: red-flash 0.5s infinite alternate;
+        }
+
+        @keyframes red-flash {
+            from { background-color: #060911; }
+            to { background-color: #3b0707; }
+        }
+
+        .container {
+            width: 100%;
+            max-width: 960px;
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+            z-index: 10;
+        }
+
+        /* Topo e cabeçalho */
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 1rem;
+            padding-bottom: 0.75rem;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .header-title h1 {
+            font-size: 1.5rem;
+            font-weight: 800;
+            letter-spacing: -0.02em;
+            display: flex;
+            align-items: center;
+            gap: 0.6rem;
+        }
+
+        .header-title p {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            margin-top: 2px;
+        }
+
+        .header-actions {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+        }
+
+        .btn-header {
+            background-color: var(--bg-card-sub);
+            border: 1px solid var(--border-color);
+            color: var(--text-main);
+            padding: 0.45rem 0.85rem;
+            border-radius: 9999px;
+            font-size: 0.82rem;
+            font-weight: 600;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            transition: all 0.2s ease;
+            text-decoration: none;
+        }
+
+        .btn-header:hover {
+            border-color: var(--text-muted);
+            background-color: rgba(255, 255, 255, 0.08);
+        }
+
+        .btn-header.active {
+            border-color: var(--color-armado);
+            color: var(--color-armado);
+            background-color: rgba(34, 197, 94, 0.12);
+        }
+
+        /* Banner de Status Normal (DESARMADO / ARMADO) */
+        .main-banner {
+            border-radius: 18px;
+            padding: 1.5rem 1.25rem;
+            text-align: center;
+            position: relative;
+            overflow: hidden;
+            border: 2px solid var(--border-color);
+            background-color: var(--bg-card);
+            transition: all 0.25s ease-in-out;
+        }
+
+        .main-banner.DESARMADO {
+            border-color: var(--color-desarmado);
+            background-color: var(--color-desarmado-bg);
+            box-shadow: 0 0 25px rgba(56, 189, 248, 0.15);
+        }
+
+        .main-banner.ARMADO {
+            border-color: var(--color-armado);
+            background-color: var(--color-armado-bg);
+            box-shadow: 0 0 30px rgba(34, 197, 94, 0.2);
+        }
+
+        .banner-tag {
+            font-size: 0.78rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+            margin-bottom: 0.35rem;
+            display: inline-block;
+        }
+
+        .banner-title {
+            font-size: 1.9rem;
+            font-weight: 900;
+            letter-spacing: -0.01em;
+            margin-bottom: 0.35rem;
+            line-height: 1.2;
+        }
+
+        .banner-detail {
+            font-size: 0.95rem;
+            color: var(--text-main);
+            font-weight: 500;
+        }
+
+        /* ======================================================== */
+        /* PAINEL TÁTICO DA CONTRAMEDIDA / BOMBA DIGITAL            */
+        /* ======================================================== */
+        .bomb-panel {
+            display: none;
+            flex-direction: column;
+            gap: 1.25rem;
+            background: linear-gradient(180deg, rgba(30, 10, 15, 0.95) 0%, rgba(15, 7, 10, 0.98) 100%);
+            border: 2px solid #ef4444;
+            border-radius: 20px;
+            padding: 1.75rem 1.5rem;
+            box-shadow: 0 0 50px rgba(239, 68, 68, 0.45);
+            animation: pulse-bomb-box 1.2s infinite alternate;
+        }
+
+        @keyframes pulse-bomb-box {
+            from { box-shadow: 0 0 35px rgba(239, 68, 68, 0.35); }
+            to { box-shadow: 0 0 65px rgba(239, 68, 68, 0.65); }
+        }
+
+        .bomb-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 0.75rem;
+            border-bottom: 1px solid rgba(239, 68, 68, 0.3);
+            padding-bottom: 0.75rem;
+        }
+
+        .bomb-header h2 {
+            font-size: 1.3rem;
+            font-weight: 900;
+            color: #ef4444;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+        }
+
+        .attempts-box {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            background-color: rgba(0, 0, 0, 0.5);
+            padding: 0.35rem 0.85rem;
+            border-radius: 9999px;
+            border: 1px solid rgba(239, 68, 68, 0.4);
+            font-size: 0.85rem;
+            font-weight: 700;
+        }
+
+        .attempts-icons {
+            letter-spacing: 3px;
+        }
+
+        /* Display Digital de Contagem Regressiva */
+        .timer-display-card {
+            background-color: #030408;
+            border: 2px solid #ef4444;
+            border-radius: 16px;
+            padding: 1.25rem 1rem;
+            text-align: center;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            box-shadow: inset 0 0 25px rgba(239, 68, 68, 0.3);
+        }
+
+        .timer-display-label {
+            font-size: 0.75rem;
+            color: #f87171;
+            font-weight: 800;
+            letter-spacing: 0.15em;
+            text-transform: uppercase;
+            margin-bottom: 4px;
+        }
+
+        .digital-countdown {
+            font-family: "Courier New", Courier, monospace;
+            font-size: 4.2rem;
+            font-weight: 900;
+            color: #ff3333;
+            text-shadow: 0 0 20px #ff0000, 0 0 35px rgba(255, 0, 0, 0.6);
+            letter-spacing: 0.05em;
+            line-height: 1;
+        }
+
+        .digital-countdown.emergency {
+            color: #ff1111;
+            animation: fast-pulse 0.3s infinite alternate;
+        }
+
+        @keyframes fast-pulse {
+            from { transform: scale(1); opacity: 0.9; }
+            to { transform: scale(1.04); opacity: 1; text-shadow: 0 0 30px #ff0000, 0 0 50px #ff0000; }
+        }
+
+        /* Caixa de Enigma Técnico */
+        .clue-box {
+            background-color: rgba(15, 23, 42, 0.85);
+            border: 1px solid rgba(239, 68, 68, 0.4);
+            border-radius: 14px;
+            padding: 1.1rem 1.25rem;
+        }
+
+        .clue-protocol {
+            font-size: 0.75rem;
+            color: #f59e0b;
+            font-family: monospace;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            margin-bottom: 6px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .clue-text {
+            font-size: 1.05rem;
+            font-weight: 600;
+            color: #f8fafc;
+            line-height: 1.5;
+            font-family: system-ui, -apple-system, sans-serif;
+        }
+
+        /* Seção dos 6 Fios Virtuais */
+        .wires-section {
+            display: flex;
+            flex-direction: column;
+            gap: 0.75rem;
+        }
+
+        .wires-title {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            font-weight: 700;
+        }
+
+        .wires-grid {
+            display: grid;
+            grid-template-columns: repeat(6, 1fr);
+            gap: 0.75rem;
+        }
+
+        @media (max-width: 860px) {
+            .wires-grid {
+                grid-template-columns: repeat(3, 1fr);
+            }
+        }
+
+        @media (max-width: 520px) {
+            .wires-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+            .digital-countdown {
+                font-size: 2.8rem;
+            }
+        }
+
+        .wire-card {
+            background: #0b1120;
+            border-radius: 14px;
+            padding: 0.85rem 0.5rem;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0.75rem;
+            border: 2px solid var(--border-color);
+            cursor: pointer;
+            transition: all 0.2s ease;
+            user-select: none;
+        }
+
+        .wire-card:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.6);
+        }
+
+        .wire-visual {
+            width: 100%;
+            height: 42px;
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .wire-line {
+            width: 100%;
+            height: 10px;
+            border-radius: 6px;
+            box-shadow: inset 0 2px 4px rgba(0,0,0,0.4), 0 0 12px currentColor;
+        }
+
+        .wire-card.wire-VERMELHO { border-color: #ef4444; }
+        .wire-card.wire-VERMELHO .wire-line { background-color: #ef4444; color: #ef4444; }
+        .wire-card.wire-VERMELHO:hover { background-color: rgba(239, 68, 68, 0.15); }
+
+        .wire-card.wire-AZUL { border-color: #3b82f6; }
+        .wire-card.wire-AZUL .wire-line { background-color: #3b82f6; color: #3b82f6; }
+        .wire-card.wire-AZUL:hover { background-color: rgba(59, 130, 246, 0.15); }
+
+        .wire-card.wire-VERDE { border-color: #22c55e; }
+        .wire-card.wire-VERDE .wire-line { background-color: #22c55e; color: #22c55e; }
+        .wire-card.wire-VERDE:hover { background-color: rgba(34, 197, 94, 0.15); }
+
+        .wire-card.wire-AMARELO { border-color: #eab308; }
+        .wire-card.wire-AMARELO .wire-line { background-color: #eab308; color: #eab308; }
+        .wire-card.wire-AMARELO:hover { background-color: rgba(234, 179, 8, 0.15); }
+
+        .wire-card.wire-ROXO { border-color: #a855f7; }
+        .wire-card.wire-ROXO .wire-line { background-color: #a855f7; color: #a855f7; }
+        .wire-card.wire-ROXO:hover { background-color: rgba(168, 85, 247, 0.15); }
+
+        .wire-card.wire-LARANJA { border-color: #f97316; }
+        .wire-card.wire-LARANJA .wire-line { background-color: #f97316; color: #f97316; }
+        .wire-card.wire-LARANJA:hover { background-color: rgba(249, 115, 22, 0.15); }
+
+        .btn-cut-wire {
+            background-color: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            color: #ffffff;
+            font-size: 0.8rem;
+            font-weight: 800;
+            padding: 0.45rem 0.5rem;
+            border-radius: 8px;
+            cursor: pointer;
+            width: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+            transition: all 0.2s;
+            text-align: center;
+        }
+
+        .wire-card:hover .btn-cut-wire {
+            background-color: #ffffff;
+            color: #000000;
+        }
+
+        /* Grade Padrão: Sensores e Painel Operacional */
+        .grid-2 {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1.25rem;
+        }
+
+        @media (max-width: 640px) {
+            .grid-2 {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .card {
+            background-color: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            padding: 1.5rem;
+            box-shadow: 0 10px 20px -5px rgba(0, 0, 0, 0.3);
+        }
+
+        .card h2 {
+            font-size: 1.05rem;
+            font-weight: 700;
+            margin-bottom: 1rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        /* Sensores */
+        .sensor-row {
+            display: flex;
+            flex-direction: column;
+            gap: 0.9rem;
+        }
+
+        .sensor-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0.85rem 1rem;
+            border-radius: 12px;
+            background-color: var(--bg-card-sub);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            transition: all 0.2s ease;
+        }
+
+        .sensor-info-name {
+            font-weight: 600;
+            font-size: 0.95rem;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .sensor-info-sub {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            font-weight: 400;
+        }
+
+        .sensor-badge {
+            padding: 0.35rem 0.8rem;
+            border-radius: 9999px;
+            font-size: 0.82rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+        }
+
+        .sensor-badge.safe {
+            background-color: rgba(34, 197, 94, 0.2);
+            color: #4ade80;
+            border: 1px solid rgba(74, 222, 128, 0.4);
+        }
+
+        .sensor-badge.alert {
+            background-color: rgba(239, 68, 68, 0.25);
+            color: #f87171;
+            border: 1px solid rgba(248, 113, 113, 0.5);
+            animation: pulse-tag 0.8s infinite alternate;
+        }
+
+        @keyframes pulse-tag {
+            from { opacity: 0.75; }
+            to { opacity: 1; }
+        }
+
+        /* Controles Operacionais */
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+
+        .btn {
+            display: inline-flex;
+            justify-content: center;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.8rem 1.25rem;
+            border-radius: 12px;
+            font-weight: 700;
+            font-size: 0.95rem;
+            border: none;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            width: 100%;
+        }
+
+        .btn-arm {
+            background-color: #16a34a;
+            color: #ffffff;
+        }
+
+        .btn-arm:hover {
+            background-color: #15803d;
+        }
+
+        .pin-container {
+            display: flex;
+            gap: 0.5rem;
+        }
+
+        .pin-input {
+            flex: 1;
+            background-color: var(--bg-card-sub);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 0.75rem 1rem;
+            color: var(--text-main);
+            font-size: 1.1rem;
+            font-family: monospace;
+            letter-spacing: 0.2em;
+            text-align: center;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+
+        .pin-input:focus {
+            border-color: var(--color-desarmado);
+        }
+
+        .btn-disarm {
+            background-color: #dc2626;
+            color: #ffffff;
+            flex: 1.3;
+        }
+
+        .btn-disarm:hover {
+            background-color: #b91c1c;
+        }
+
+        .btn-secondary {
+            background-color: var(--bg-card-sub);
+            border: 1px solid var(--border-color);
+            color: var(--text-main);
+            text-decoration: none;
+        }
+
+        .btn-secondary:hover {
+            background-color: rgba(255, 255, 255, 0.08);
+            border-color: var(--text-muted);
+        }
+
+        .action-feedback {
+            font-size: 0.85rem;
+            min-height: 1.25rem;
+            text-align: center;
+            font-weight: 600;
+            transition: all 0.2s;
+        }
+
+        .action-feedback.error { color: #f87171; }
+        .action-feedback.success { color: #4ade80; }
+
+        /* Tabela de Auditoria */
+        .table-container {
+            overflow-x: auto;
+            margin-top: 0.5rem;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.85rem;
+            text-align: left;
+        }
+
+        th {
+            color: var(--text-muted);
+            font-weight: 600;
+            padding: 0.75rem 0.5rem;
+            border-bottom: 1px solid var(--border-color);
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        td {
+            padding: 0.75rem 0.5rem;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+            color: var(--text-main);
+        }
+
+        .event-badge {
+            display: inline-block;
+            padding: 0.2rem 0.55rem;
+            border-radius: 6px;
+            font-size: 0.72rem;
+            font-weight: 700;
+            letter-spacing: 0.03em;
+            text-transform: uppercase;
+        }
+
+        .ev-ARMADO { background-color: rgba(34, 197, 94, 0.2); color: #4ade80; }
+        .ev-DESARMADO { background-color: rgba(56, 189, 248, 0.2); color: #38bdf8; }
+        .ev-VIOLACAO_LDR, .ev-VIOLACAO_IR { background-color: rgba(239, 68, 68, 0.25); color: #f87171; }
+        .ev-BOMBA_ARMADA { background-color: rgba(239, 68, 68, 0.35); color: #fca5a5; font-weight: 900; }
+        .ev-BOMBA_DESARMADA { background-color: rgba(34, 197, 94, 0.3); color: #86efac; font-weight: 900; }
+        .ev-BOMBA_DETONADA, .ev-BOMBA_DETONADA_FIO_ERRADO { background-color: #000; color: #ef4444; border: 1px solid #ef4444; font-weight: 900; }
+        .ev-SISTEMA_REINICIADO { background-color: rgba(168, 85, 247, 0.25); color: #c084fc; }
+        .ev-TENTATIVA_ARMAR_FALHA { background-color: rgba(245, 158, 11, 0.25); color: #fbbf24; }
+        .ev-PIN_INVALIDO { background-color: rgba(236, 72, 153, 0.25); color: #f472b6; }
+
+        .footer-note {
+            text-align: center;
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            margin-top: 0.5rem;
+        }
+
+        /* ======================================================== */
+        /* OVERLAY CINEMATOGRÁFICO DE AUTODESTRUIÇÃO (DETONADO)      */
+        /* ======================================================== */
+        .terminal-overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background-color: #000000;
+            z-index: 99999;
+            padding: 1.5rem 2rem;
+            font-family: "Courier New", Courier, monospace;
+            overflow-y: auto;
+            flex-direction: column;
+            justify-content: flex-start;
+        }
+
+        .terminal-body {
+            font-size: 0.95rem;
+            line-height: 1.45;
+            color: #22c55e;
+            white-space: pre-wrap;
+            word-break: break-all;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+
+        .term-line-err { color: #f87171; font-weight: 700; }
+        .term-line-warn { color: #fbbf24; }
+        .term-line-crit { color: #ffffff; background-color: #b91c1c; padding: 2px 6px; display: inline-block; font-weight: 900; }
+        .term-line-cmd { color: #38bdf8; font-weight: 700; }
+        .term-line-joke { color: #eab308; }
+
+        .panic-cursor {
+            display: inline-block;
+            animation: panic-blink 0.75s infinite;
+            font-weight: 900;
+        }
+
+        @keyframes panic-blink {
+            0%, 49% { opacity: 1; }
+            50%, 100% { opacity: 0; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Topo com título e controle de áudio -->
+        <header class="header">
+            <div class="header-title">
+                <h1>🔒 Cofre Inteligente</h1>
+                <p>Raspberry Pi 3 Model B • Sistema Tático de Defesa IoT</p>
+            </div>
+            <div class="header-actions">
+                <button id="audio-toggle" class="btn-header" onclick="toggleAudio()">
+                    <span id="audio-icon">🔇</span>
+                    <span id="audio-label">Ativar Som Tático</span>
+                </button>
+                <button class="btn-header" onclick="resetarSimulacaoManual()">
+                    <span>🔄 Resetar (F5)</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- Banner Principal de Estado Normal (DESARMADO / ARMADO) -->
+        <div id="main-banner" class="main-banner DESARMADO">
+            <div class="banner-tag" id="banner-tag">Segurança em Standby</div>
+            <div class="banner-title" id="banner-title">Conectando à Central...</div>
+            <div class="banner-detail" id="banner-detail">Aguardando telemetria inicial dos sensores...</div>
+        </div>
+
+        <!-- PAINEL DA CONTRAMEDIDA / BOMBA DIGITAL (Exibido em BOMBA_ARMADA) -->
+        <div id="bomb-panel" class="bomb-panel">
+            <div class="bomb-header">
+                <h2>
+                    <span>⚠️ CONTRAMEDIDA ATIVADA</span>
+                </h2>
+                <div class="attempts-box">
+                    <span>Morte Súbita:</span>
+                    <span id="attempts-icons" class="attempts-icons">🔴</span>
+                    <span id="attempts-count-text">(1 Chance Única)</span>
+                </div>
+            </div>
+
+            <!-- Display Digital de Contagem -->
+            <div class="timer-display-card">
+                <div class="timer-display-label">Tempo Restante para Detonação</div>
+                <div id="digital-countdown" class="digital-countdown">35.0s</div>
+            </div>
+
+            <!-- Desafio / Dica do Protocolo -->
+            <div class="clue-box">
+                <div class="clue-protocol" id="clue-protocol">
+                    <span>🛡️ PROTOCOLO DE DESARME:</span>
+                    <span id="clue-protocol-code">SEC-0000-X</span>
+                </div>
+                <div class="clue-text" id="clue-text">
+                    Carregando instrução técnica de neutralização...
+                </div>
+            </div>
+
+            <!-- Fios Condutores para Corte (6 Fios Virtuais) -->
+            <div class="wires-section">
+                <div class="wires-title">Morte Súbita: Corte o condutor exato (1 erro = detonação instantânea):</div>
+                <div class="wires-grid">
+                    <!-- Fio Vermelho -->
+                    <div class="wire-card wire-VERMELHO" onclick="cortarFio('VERMELHO')">
+                        <div class="wire-visual"><div class="wire-line"></div></div>
+                        <button class="btn-cut-wire">✂️ Vermelho</button>
+                    </div>
+
+                    <!-- Fio Azul -->
+                    <div class="wire-card wire-AZUL" onclick="cortarFio('AZUL')">
+                        <div class="wire-visual"><div class="wire-line"></div></div>
+                        <button class="btn-cut-wire">✂️ Azul</button>
+                    </div>
+
+                    <!-- Fio Verde -->
+                    <div class="wire-card wire-VERDE" onclick="cortarFio('VERDE')">
+                        <div class="wire-visual"><div class="wire-line"></div></div>
+                        <button class="btn-cut-wire">✂️ Verde</button>
+                    </div>
+
+                    <!-- Fio Amarelo -->
+                    <div class="wire-card wire-AMARELO" onclick="cortarFio('AMARELO')">
+                        <div class="wire-visual"><div class="wire-line"></div></div>
+                        <button class="btn-cut-wire">✂️ Amarelo</button>
+                    </div>
+
+                    <!-- Fio Roxo -->
+                    <div class="wire-card wire-ROXO" onclick="cortarFio('ROXO')">
+                        <div class="wire-visual"><div class="wire-line"></div></div>
+                        <button class="btn-cut-wire">✂️ Roxo</button>
+                    </div>
+
+                    <!-- Fio Laranja -->
+                    <div class="wire-card wire-LARANJA" onclick="cortarFio('LARANJA')">
+                        <div class="wire-visual"><div class="wire-line"></div></div>
+                        <button class="btn-cut-wire">✂️ Laranja</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Seção Central em Grid: Sensores e Ações Operacionais -->
+        <div class="grid-2" id="normal-controls-grid">
+            <!-- Card de Telemetria de Sensores -->
+            <div class="card">
+                <h2>
+                    <span>📡 Telemetria dos Sensores</span>
+                    <span id="sensor-mode-badge" style="font-size: 0.75rem; color: var(--text-muted); font-weight: 400;">Verificando...</span>
+                </h2>
+                <div class="sensor-row">
+                    <!-- Sensor LDR (Porta) -->
+                    <div class="sensor-item">
+                        <div class="sensor-info-name">
+                            <span>Porta do Cofre</span>
+                            <span class="sensor-info-sub">Sensor Óptico LDR • GPIO 27</span>
+                        </div>
+                        <span id="badge-porta" class="sensor-badge safe">Fechada</span>
+                    </div>
+
+                    <!-- Sensor IR (Interior) -->
+                    <div class="sensor-item">
+                        <div class="sensor-info-name">
+                            <span>Interior / Objeto</span>
+                            <span class="sensor-info-sub">Proximidade IR LM393 • GPIO 17</span>
+                        </div>
+                        <span id="badge-interior" class="sensor-badge safe">Livre</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Card de Controle e Operação -->
+            <div class="card">
+                <h2><span>🎮 Painel Operacional</span></h2>
+                <div class="control-group">
+                    <button class="btn btn-arm" id="btn-arm" onclick="armarSistema()">
+                        🛡️ Armar Cofre
+                    </button>
+
+                    <div class="pin-container">
+                        <input type="password" id="pin-input" class="pin-input" maxlength="8" placeholder="PIN" autocomplete="off">
+                        <button class="btn-disarm" id="btn-disarm" onclick="desarmarSistema()">
+                            🔓 Desarmar
+                        </button>
+                    </div>
+
+                    <div id="action-feedback" class="action-feedback"></div>
+
+                    <a href="/api/exportar-csv" class="btn btn-secondary">
+                        📥 Exportar Auditoria (CSV)
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tabela com Últimos Eventos de Auditoria -->
+        <div class="card" id="audit-card">
+            <h2>
+                <span>📜 Auditoria de Eventos Recentes</span>
+                <span style="font-size: 0.75rem; color: var(--text-muted); font-weight: 400;">Últimos 15 registros no SQLite</span>
+            </h2>
+            <div class="table-container">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Data e Hora</th>
+                            <th>Tipo de Evento</th>
+                            <th>Descrição</th>
+                        </tr>
+                    </thead>
+                    <tbody id="audit-table-body">
+                        <tr>
+                            <td colspan="3" style="text-align: center; color: var(--text-muted);">Carregando registros de auditoria...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="footer-note" id="update-timestamp">
+            Última atualização: --:--:--
+        </div>
+    </div>
+
+    <!-- TELA CHEIA: TERMINAL EM DUAS FASES E KERNEL PANIC (DETONADO) -->
+    <div id="terminal-overlay" class="terminal-overlay">
+        <div class="terminal-body" id="terminal-body">
+            <!-- Conteúdo dinâmico gerado nas Fases 1 e 2 -->
+        </div>
+    </div>
+
+    <script>
+        // ========================================================
+        // 1. MOTOR DE ÁUDIO ESTILO BOMBA C4 REAL (WEB AUDIO API)
+        // ========================================================
+        let audioCtx = null;
+        let isAudioEnabled = false;
+        let bombBeepTimeout = null;
+        let estadoAtualGlobal = 'DESARMADO';
+        let ultimoSegRestantes = 35.0;
+
+        function initAudio() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        function toggleAudio() {
+            initAudio();
+            isAudioEnabled = !isAudioEnabled;
+            const btn = document.getElementById('audio-toggle');
+            const icon = document.getElementById('audio-icon');
+            const label = document.getElementById('audio-label');
+
+            if (isAudioEnabled) {
+                btn.className = 'btn-header active';
+                icon.textContent = '🔊';
+                label.textContent = 'Som C4 Ativado';
+                tocarBeepSimples(600, 0.1);
+                if (estadoAtualGlobal === 'BOMBA_ARMADA') {
+                    iniciarLoopBombaC4();
+                }
+            } else {
+                btn.className = 'btn-header';
+                icon.textContent = '🔇';
+                label.textContent = 'Ativar Som Tático';
+                pararBipesBomba();
+            }
+        }
+
+        // Auto-ativa áudio na primeira interação do usuário
+        document.addEventListener('click', () => {
+            if (audioCtx && audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }, { once: true });
+
+        // Bipe Duplo Piezoelétrico de C4: 2950 Hz e 3100 Hz (onda square com bandpass 3000 Hz, 35ms cada, 40ms intervalo)
+        function triggerBombBeep() {
+            if (!isAudioEnabled || !audioCtx) return;
+            try {
+                const t0 = audioCtx.currentTime;
+
+                // Pulso 1: 2950 Hz, 35ms
+                const osc1 = audioCtx.createOscillator();
+                const filter1 = audioCtx.createBiquadFilter();
+                const gain1 = audioCtx.createGain();
+
+                osc1.type = 'square';
+                osc1.frequency.setValueAtTime(2950, t0);
+
+                filter1.type = 'bandpass';
+                filter1.frequency.setValueAtTime(3000, t0);
+                filter1.Q.setValueAtTime(3.0, t0);
+
+                gain1.gain.setValueAtTime(0.35, t0);
+                gain1.gain.setValueAtTime(0.35, t0 + 0.030);
+                gain1.gain.linearRampToValueAtTime(0.001, t0 + 0.035);
+
+                osc1.connect(filter1);
+                filter1.connect(gain1);
+                gain1.connect(audioCtx.destination);
+
+                osc1.start(t0);
+                osc1.stop(t0 + 0.035);
+
+                // Pulso 2: 3100 Hz, 35ms (após intervalo de 40ms)
+                const t1 = t0 + 0.035 + 0.040;
+                const osc2 = audioCtx.createOscillator();
+                const filter2 = audioCtx.createBiquadFilter();
+                const gain2 = audioCtx.createGain();
+
+                osc2.type = 'square';
+                osc2.frequency.setValueAtTime(3100, t1);
+
+                filter2.type = 'bandpass';
+                filter2.frequency.setValueAtTime(3000, t1);
+                filter2.Q.setValueAtTime(3.0, t1);
+
+                gain2.gain.setValueAtTime(0.35, t1);
+                gain2.gain.setValueAtTime(0.35, t1 + 0.030);
+                gain2.gain.linearRampToValueAtTime(0.001, t1 + 0.035);
+
+                osc2.connect(filter2);
+                filter2.connect(gain2);
+                gain2.connect(audioCtx.destination);
+
+                osc2.start(t1);
+                osc2.stop(t1 + 0.035);
+            } catch (e) {}
+        }
+
+        // Tensão de Fundo: Batimento Cardíaco / Sub-Bass (55 Hz -> 35 Hz pitch drop)
+        function triggerHeartbeat(segRestantes) {
+            if (!isAudioEnabled || !audioCtx) return;
+            try {
+                const t0 = audioCtx.currentTime;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(55, t0);
+                osc.frequency.exponentialRampToValueAtTime(35, t0 + 0.16);
+
+                const intensidade = segRestantes <= 8.0 ? 0.45 : 0.22;
+                gain.gain.setValueAtTime(intensidade, t0);
+                gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.18);
+
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+
+                osc.start(t0);
+                osc.stop(t0 + 0.18);
+
+                // Se <= 8s, intensifica com segundo pulso sub-grave
+                if (segRestantes <= 8.0) {
+                    const t1 = t0 + 0.08;
+                    const osc2 = audioCtx.createOscillator();
+                    const gain2 = audioCtx.createGain();
+
+                    osc2.type = 'sine';
+                    osc2.frequency.setValueAtTime(48, t1);
+                    osc2.frequency.exponentialRampToValueAtTime(28, t1 + 0.15);
+
+                    gain2.gain.setValueAtTime(intensidade * 0.85, t1);
+                    gain2.gain.exponentialRampToValueAtTime(0.001, t1 + 0.16);
+
+                    osc2.connect(gain2);
+                    gain2.connect(audioCtx.destination);
+
+                    osc2.start(t1);
+                    osc2.stop(t1 + 0.16);
+                }
+            } catch (e) {}
+        }
+
+        // Curva de Aceleração Exponencial de Bipes C4
+        function loopBombaC4() {
+            if (!isAudioEnabled || !audioCtx || estadoAtualGlobal !== 'BOMBA_ARMADA') {
+                bombBeepTimeout = null;
+                return;
+            }
+
+            triggerBombBeep();
+            triggerHeartbeat(ultimoSegRestantes);
+
+            let intervaloMs = 1000;
+            if (ultimoSegRestantes > 15.0) {
+                intervaloMs = 1000;
+            } else if (ultimoSegRestantes > 8.0) {
+                intervaloMs = 500;
+            } else if (ultimoSegRestantes > 4.0) {
+                intervaloMs = 250;
+            } else if (ultimoSegRestantes > 1.5) {
+                intervaloMs = 120;
+            } else {
+                intervaloMs = 65;
+            }
+
+            bombBeepTimeout = setTimeout(loopBombaC4, intervaloMs);
+        }
+
+        function iniciarLoopBombaC4() {
+            if (!bombBeepTimeout && isAudioEnabled) {
+                loopBombaC4();
+            }
+        }
+
+        function pararBipesBomba() {
+            if (bombBeepTimeout) {
+                clearTimeout(bombBeepTimeout);
+                bombBeepTimeout = null;
+            }
+        }
+
+        // Explosão Realista: Sub-grave + Ruído Branco + Tinnitus
+        function tocarSomExplosao() {
+            if (!isAudioEnabled || !audioCtx) return;
+            try {
+                const t0 = audioCtx.currentTime;
+
+                // 1. Impacto Sub-Grave (80 Hz -> 20 Hz em 1.2s)
+                const subOsc = audioCtx.createOscillator();
+                const subGain = audioCtx.createGain();
+                subOsc.type = 'sine';
+                subOsc.frequency.setValueAtTime(80, t0);
+                subOsc.frequency.exponentialRampToValueAtTime(20, t0 + 1.2);
+
+                subGain.gain.setValueAtTime(0.75, t0);
+                subGain.gain.exponentialRampToValueAtTime(0.001, t0 + 1.2);
+
+                subOsc.connect(subGain);
+                subGain.connect(audioCtx.destination);
+                subOsc.start(t0);
+                subOsc.stop(t0 + 1.2);
+
+                // 2. Ruído Branco com sweep lowpass 1800Hz -> 100Hz em 2.5s
+                const bufferSize = audioCtx.sampleRate * 2.5;
+                const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) {
+                    data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (audioCtx.sampleRate * 0.75));
+                }
+
+                const noise = audioCtx.createBufferSource();
+                noise.buffer = buffer;
+
+                const filter = audioCtx.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.setValueAtTime(1800, t0);
+                filter.frequency.exponentialRampToValueAtTime(100, t0 + 2.5);
+
+                const noiseGain = audioCtx.createGain();
+                noiseGain.gain.setValueAtTime(0.7, t0);
+                noiseGain.gain.exponentialRampToValueAtTime(0.001, t0 + 2.5);
+
+                noise.connect(filter);
+                filter.connect(noiseGain);
+                noiseGain.connect(audioCtx.destination);
+                noise.start(t0);
+
+                // 3. Tinnitus Agudo de Atordoamento (4200 Hz fading em 2.0s)
+                const tinOsc = audioCtx.createOscillator();
+                const tinGain = audioCtx.createGain();
+                tinOsc.type = 'sine';
+                tinOsc.frequency.setValueAtTime(4200, t0 + 0.1);
+
+                tinGain.gain.setValueAtTime(0.001, t0);
+                tinGain.gain.linearRampToValueAtTime(0.06, t0 + 0.2);
+                tinGain.gain.exponentialRampToValueAtTime(0.0001, t0 + 2.2);
+
+                tinOsc.connect(tinGain);
+                tinGain.connect(audioCtx.destination);
+                tinOsc.start(t0 + 0.1);
+                tinOsc.stop(t0 + 2.2);
+            } catch (e) {}
+        }
+
+        function tocarBeepSimples(freq = 880, dur = 0.08) {
+            if (!isAudioEnabled || !audioCtx) return;
+            try {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+                gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start();
+                osc.stop(audioCtx.currentTime + dur);
+            } catch (e) {}
+        }
+
+        function tocarSomErro() {
+            if (!isAudioEnabled || !audioCtx) return;
+            try {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(140, audioCtx.currentTime);
+                osc.frequency.linearRampToValueAtTime(70, audioCtx.currentTime + 0.35);
+                gain.gain.setValueAtTime(0.25, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.35);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.35);
+            } catch (e) {}
+        }
+
+        function tocarSomVitoria() {
+            if (!isAudioEnabled || !audioCtx) return;
+            try {
+                const notas = [523.25, 659.25, 783.99, 1046.50];
+                notas.forEach((freq, i) => {
+                    setTimeout(() => {
+                        tocarBeepSimples(freq, 0.25);
+                    }, i * 110);
+                });
+            } catch (e) {}
+        }
+
+        // ========================================================
+        // 2. RESTAURAÇÃO AUTOMÁTICA NO F5 (RELOAD RESETS SYSTEM)
+        // ========================================================
+        window.addEventListener('DOMContentLoaded', async () => {
+            try {
+                await fetch('/api/reset-simulacao', { method: 'POST' });
+            } catch (err) {
+                console.warn('Reset inicial em segundo plano não completado:', err);
+            }
+            atualizarStatus();
+        });
+
+        async function resetarSimulacaoManual() {
+            try {
+                const res = await fetch('/api/reset-simulacao', { method: 'POST' });
+                const data = await res.json();
+                pararBipesBomba();
+                document.body.className = '';
+                document.getElementById('terminal-overlay').style.display = 'none';
+                showFeedback(data.mensagem || 'Simulação reiniciada com sucesso', false);
+                tocarBeepSimples(520, 0.1);
+                atualizarStatus();
+            } catch (err) {
+                showFeedback('Erro ao conectar para resetar', true);
+            }
+        }
+
+        // ========================================================
+        // 3. OPERAÇÕES DA CENTRAL (ARMAR, DESARMAR, CORTAR FIO)
+        // ========================================================
+        function showFeedback(msg, isError) {
+            const el = document.getElementById('action-feedback');
+            el.className = 'action-feedback ' + (isError ? 'error' : 'success');
+            el.textContent = msg;
+            setTimeout(() => {
+                if (el.textContent === msg) el.textContent = '';
+            }, 4500);
+        }
+
+        async function armarSistema() {
+            initAudio();
+            try {
+                const response = await fetch('/api/armar', { method: 'POST' });
+                const data = await response.json();
+                if (response.ok) {
+                    showFeedback(data.mensagem || 'Sistema armado com sucesso', false);
+                    tocarBeepSimples(880, 0.15);
+                } else {
+                    showFeedback(data.mensagem || 'Falha ao armar sistema', true);
+                    tocarSomErro();
+                }
+                atualizarStatus();
+            } catch (err) {
+                showFeedback('Erro de conexão ao tentar armar', true);
+            }
+        }
+
+        async function desarmarSistema() {
+            initAudio();
+            const pinInput = document.getElementById('pin-input');
+            const pin = pinInput.value;
+            if (!pin) {
+                showFeedback('Digite o PIN de 4 dígitos', true);
+                pinInput.focus();
+                return;
+            }
+
+            try {
+                const response = await fetch('/api/desarmar', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ pin: pin })
+                });
+                const data = await response.json();
+                if (response.ok) {
+                    showFeedback(data.mensagem || 'Sistema desarmado', false);
+                    pinInput.value = '';
+                    pararBipesBomba();
+                    tocarSomVitoria();
+                } else {
+                    showFeedback(data.mensagem || 'PIN inválido', true);
+                    tocarSomErro();
+                    pinInput.select();
+                }
+                atualizarStatus();
+            } catch (err) {
+                showFeedback('Erro de conexão ao tentar desarmar', true);
+            }
+        }
+
+        async function cortarFio(fio) {
+            initAudio();
+            try {
+                const res = await fetch('/api/cortar-fio', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ fio: fio })
+                });
+                const data = await res.json();
+
+                if (res.ok) {
+                    tocarSomVitoria();
+                    pararBipesBomba();
+                    showFeedback(data.mensagem, false);
+                } else {
+                    // Morte súbita: Fio errado aciona detonação imediata!
+                    tocarSomErro();
+                    document.body.classList.add('screen-shake');
+                    setTimeout(() => document.body.classList.remove('screen-shake'), 450);
+                    showFeedback(data.mensagem, true);
+                }
+                atualizarStatus();
+            } catch (err) {
+                showFeedback('Erro de conexão ao cortar o fio', true);
+            }
+        }
+
+        // ========================================================
+        // 4. RITMO EM DUAS FASES NO TERMINAL DE DESTRUIÇÃO (~20s)
+        // ========================================================
+        let destruicaoEmAndamento = false;
+
+        // Função auxiliar de digitação pausada para a Fase 1
+        async function digitarComandoFase1(promptPrefix, commandText, promptColor = '#38bdf8') {
+            const termBody = document.getElementById('terminal-body');
+            const overlay = document.getElementById('terminal-overlay');
+
+            const line = document.createElement('div');
+            line.className = 'term-line-cmd';
+            termBody.appendChild(line);
+
+            const prefixSpan = document.createElement('span');
+            prefixSpan.style.color = promptColor;
+            prefixSpan.textContent = promptPrefix;
+            line.appendChild(prefixSpan);
+
+            const textSpan = document.createElement('span');
+            textSpan.style.color = '#ffffff';
+            line.appendChild(textSpan);
+
+            const cursor = document.createElement('span');
+            cursor.className = 'panic-cursor';
+            cursor.textContent = '_';
+            line.appendChild(cursor);
+
+            // Efeito de digitação rápida caractere a caractere
+            for (let c of commandText) {
+                textSpan.textContent += c;
+                overlay.scrollTop = overlay.scrollHeight;
+                await new Promise(r => setTimeout(r, 14));
+            }
+
+            cursor.remove();
+            overlay.scrollTop = overlay.scrollHeight;
+
+            // Pausa após terminar a digitação para dar tempo de leitura (~1.1s total por comando)
+            await new Promise(r => setTimeout(r, 450));
+        }
+
+        // Gerador dos centenas de logs frenéticos para a Fase 2
+        function gerarLogsFase2() {
+            const logs = [];
+
+            // Arquivos de sistema e banco sendo apagados
+            const alvos = [
+                "/var/lib/mysql/ibdata1 [WIPED]",
+                "/var/lib/mysql/mysql.sock [SOCKET TERMINATED]",
+                "/usr/bin/python3 [DELETED]",
+                "/usr/bin/flask [PIPELINE CRUSHED]",
+                "/etc/shadow [ADMIN CREDENTIALS VAPORIZED]",
+                "/etc/passwd [NO USERS LEFT]",
+                "/etc/sudoers [PRIVILEGES NUKED]",
+                "/etc/fstab [STORAGE MAPPINGS DESTROYED]",
+                "/etc/network/interfaces [OFFLINE FOREVER]",
+                "/boot/kernel7.img [KERNEL IMAGE PURGED]",
+                "/boot/bcm2710-rpi-3-b.dtb [DEVICE TREE DELETED]",
+                "/home/aluno/.bash_history [HISTORY FORGOTTEN]",
+                "/lib/systemd/systemd [INIT DAEMON KILLED]"
+            ];
+
+            alvos.forEach(a => {
+                logs.push({ text: `shred -u -z /dev/mmcblk0p2:${a}`, type: "term-line-err" });
+            });
+
+            // Piadas e logs de infraestrutura
+            const piadas = [
+                "[DOCKER] Container 'projeto-iot' exited with code 137 (OOMKilled by fate)",
+                "[K8S] Pod 'cofre-pod' evicted: Node on fire",
+                "[BASH] :(){ :|:& };: (fork bomb self-defense engaged)",
+                "[FIREWALL] iptables -F && iptables -X && iptables -t nat -F (goodbye SSH)",
+                "[STACKOVERFLOW] Copied answer from 2011 with -15 votes... failed successfully",
+                "[BACKUP] Restoring from backup... Error 404: Backup was never configured",
+                "[CLOUD] AWS bill increased by $42,910.42 during this shutdown",
+                "[SYS] Disabling thermal throttle: BCM2837 silicon liquefying at 178°C",
+                "[DEV] Works on my machine: FALSE",
+                "[RAID0] Disk 0: Missing. Disk 1: Corrupted. Parity: Not found.",
+                "[KERNEL] BUG: unable to handle page fault for address 0xdeadbeefdeadbeef",
+                "[SEGFAULT] Segmentation fault (core dumped) in reality.so.1",
+                "[MEM] Out of memory: sacrifice system immediately"
+            ];
+
+            // 240+ linhas adicionais para garantir rolagem contínua durante os 12 segundos da Fase 2
+            for (let i = 1; i <= 150; i++) {
+                const hex = (i * 59).toString(16).padStart(6, '0').toUpperCase();
+                logs.push({ text: `rm: removing '/usr/lib/arm-linux-gnueabihf/libsec_${i}.so.${i % 6}' [INODE_${hex}]`, type: "" });
+                if (i % 5 === 0) {
+                    logs.push({ text: `EXT4-fs error (device mmcblk0p2): ext4_lookup: deleted inode referenced: ${100000 + i * 17}`, type: "term-line-err" });
+                }
+                if (i % 8 === 0 && piadas[Math.floor(i / 8) - 1]) {
+                    logs.push({ text: piadas[Math.floor(i / 8) - 1], type: "term-line-joke" });
+                }
+            }
+
+            for (let j = 1; j <= 90; j++) {
+                const offset = (j * 1024).toString(16).padStart(8, '0');
+                logs.push({ text: `dd: writing zeroes to /dev/mmcblk0 at block 0x${offset}: [CORRUPTED 0x00]`, type: "" });
+                if (j % 15 === 0) {
+                    logs.push({ text: `[EMERGENCY-I/O] Controller bus disconnected. Write failed at 0x${offset}`, type: "term-line-crit" });
+                }
+            }
+
+            logs.push({ text: "[SYSTEM-HALT] System is going down for scorched earth lockdown NOW!", type: "term-line-crit" });
+            logs.push({ text: "[FINAL-BURST] Flushing remaining CPU cache to incinerated NAND gates...", type: "term-line-warn" });
+
+            return logs;
+        }
+
+        async function iniciarSequenciaDestruicao() {
+            if (destruicaoEmAndamento) return;
+            destruicaoEmAndamento = true;
+
+            pararBipesBomba();
+            tocarSomExplosao();
+
+            const overlay = document.getElementById('terminal-overlay');
+            const termBody = document.getElementById('terminal-body');
+
+            overlay.style.display = 'flex';
+            termBody.innerHTML = '';
+
+            // ========================================================
+            // FASE 1: COMANDOS CRÍTICOS PAUSADOS (Primeiros 7 a 8 segundos)
+            // ========================================================
+            const comandosFase1 = [
+                { prompt: 'root@raspberrypi:~# ', text: 'echo "FALHA CRÍTICA NO DESARME - INICIANDO PROTOCOLO TERRA ARRASADA..."', color: '#38bdf8' },
+                { prompt: 'root@raspberrypi:~# ', text: 'sudo rm -rf /home/aluno/projeto-iot/* --no-preserve-root', color: '#38bdf8' },
+                { prompt: 'mysql> ', text: 'DROP DATABASE producao; -- ops, esqueci o WHERE e não tem backup', color: '#f59e0b' },
+                { prompt: 'root@raspberrypi:~# ', text: 'git push --force origin main --delete-all-history', color: '#38bdf8' },
+                { prompt: 'root@raspberrypi:~# ', text: 'dd if=/dev/urandom of=/dev/mmcblk0 bs=4M status=progress', color: '#38bdf8' },
+                { prompt: 'root@raspberrypi:~# ', text: 'chmod -R 000 /etc /bin /usr /boot && kill -9 1', color: '#ef4444' }
+            ];
+
+            for (const cmd of comandosFase1) {
+                await digitarComandoFase1(cmd.prompt, cmd.text, cmd.color);
+            }
+
+            // ========================================================
+            // FASE 2: ENXURRADA FRENÉTICA (Próximos 12 segundos)
+            // ========================================================
+            const logsFase2 = gerarLogsFase2();
+            const duracaoFase2Ms = 12000; // 12 segundos exatos
+            const delayPorLinha = duracaoFase2Ms / logsFase2.length; // ~40ms por linha (~25 linhas/s)
+            const tempoInicialFase2 = performance.now();
+
+            for (let i = 0; i < logsFase2.length; i++) {
+                const item = logsFase2[i];
+                const div = document.createElement('div');
+                if (item.type) div.className = item.type;
+                div.textContent = item.text;
+                termBody.appendChild(div);
+                overlay.scrollTop = overlay.scrollHeight;
+
+                const tempoDecorrido = performance.now() - tempoInicialFase2;
+                const tempoEsperado = (i + 1) * delayPorLinha;
+                const diff = tempoEsperado - tempoDecorrido;
+                if (diff > 0) {
+                    await new Promise(r => setTimeout(r, diff));
+                }
+            }
+
+            const restoFase2 = duracaoFase2Ms - (performance.now() - tempoInicialFase2);
+            if (restoFase2 > 0) {
+                await new Promise(r => setTimeout(r, restoFase2));
+            }
+
+            // ========================================================
+            // TELA FINAL DE ERRO LIMPA (ZERO MENÇÃO A F5 OU RESET)
+            // ========================================================
+            exibirKernelPanicFinal();
+        }
+
+        function exibirKernelPanicFinal() {
+            const overlay = document.getElementById('terminal-overlay');
+            const termBody = document.getElementById('terminal-body');
+
+            // Limpa completamente a tela para o estilo autêntico de Kernel Panic
+            termBody.innerHTML = '';
+            overlay.style.padding = '2.5rem 3rem';
+            overlay.style.backgroundColor = '#000000';
+            overlay.style.boxShadow = 'none';
+
+            const linhasPanic = [
+                "[   16.849201] Kernel panic - not syncing: Attempted to kill init! exitcode=0x00000009",
+                "[   16.849312] CPU: 0 PID: 1 Comm: systemd Tainted: G      D           6.6.51-v7+ #1802",
+                "[   16.849405] Hardware name: BCM2835 (Raspberry Pi 3 Model B Rev 1.2)",
+                "[   16.849511] ---[ end Kernel panic - not syncing: Fatal exception in interrupt ]---"
+            ];
+
+            linhasPanic.forEach(texto => {
+                const p = document.createElement('div');
+                p.style.fontFamily = '"Courier New", Courier, monospace';
+                p.style.fontSize = '1.02rem';
+                p.style.lineHeight = '1.7';
+                p.style.color = '#ffffff';
+                p.style.fontWeight = '700';
+                p.textContent = texto;
+                termBody.appendChild(p);
+            });
+
+            // Cursor piscante na linha final
+            const cursorDiv = document.createElement('div');
+            cursorDiv.style.fontFamily = '"Courier New", Courier, monospace';
+            cursorDiv.style.fontSize = '1.15rem';
+            cursorDiv.style.color = '#ffffff';
+            cursorDiv.style.marginTop = '4px';
+            cursorDiv.innerHTML = '<span class="panic-cursor">_</span>';
+            termBody.appendChild(cursorDiv);
+        }
+
+        // ========================================================
+        // 5. POLLING CONTÍNUO DE TELEMETRIA E SINCRONIZAÇÃO (350ms)
+        // ========================================================
+        let lastEventHash = '';
+
+        async function atualizarStatus() {
+            try {
+                const res = await fetch('/api/status');
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const data = await res.json();
+
+                const estadoAnterior = estadoAtualGlobal;
+                estadoAtualGlobal = data.estado;
+                ultimoSegRestantes = typeof data.segundos_restantes === 'number' ? data.segundos_restantes : 35.0;
+
+                const banner = document.getElementById('main-banner');
+                const title = document.getElementById('banner-title');
+                const detail = document.getElementById('banner-detail');
+                const tag = document.getElementById('banner-tag');
+                const bombPanel = document.getElementById('bomb-panel');
+                const normalGrid = document.getElementById('normal-controls-grid');
+                const auditCard = document.getElementById('audit-card');
+
+                // 1. Controle de Estados
+                if (data.estado === 'DESARMADO') {
+                    destruicaoEmAndamento = false;
+                    document.body.className = '';
+                    document.getElementById('terminal-overlay').style.display = 'none';
+                    bombPanel.style.display = 'none';
+                    banner.style.display = 'block';
+                    normalGrid.style.display = 'grid';
+                    auditCard.style.display = 'block';
+
+                    banner.className = 'main-banner DESARMADO';
+                    tag.textContent = 'Segurança em Standby';
+                    title.textContent = 'SISTEMA DESARMADO';
+                    detail.textContent = 'Acesso livre e manutenção autorizada';
+                    pararBipesBomba();
+
+                } else if (data.estado === 'ARMADO') {
+                    destruicaoEmAndamento = false;
+                    document.body.className = '';
+                    document.getElementById('terminal-overlay').style.display = 'none';
+                    bombPanel.style.display = 'none';
+                    banner.style.display = 'block';
+                    normalGrid.style.display = 'grid';
+                    auditCard.style.display = 'block';
+
+                    banner.className = 'main-banner ARMADO';
+                    tag.textContent = 'Vigilância Ativa';
+                    title.textContent = 'SISTEMA ARMADO';
+                    detail.textContent = 'Monitorando sensores óptico (LDR) e infravermelho (IR)';
+                    pararBipesBomba();
+
+                } else if (data.estado === 'BOMBA_ARMADA') {
+                    banner.style.display = 'none';
+                    bombPanel.style.display = 'flex';
+                    normalGrid.style.display = 'grid';
+                    auditCard.style.display = 'block';
+
+                    if (estadoAnterior !== 'BOMBA_ARMADA') {
+                        iniciarLoopBombaC4();
+                    }
+
+                    const display = document.getElementById('digital-countdown');
+                    display.textContent = ultimoSegRestantes.toFixed(1) + 's';
+
+                    // Tensão visual nos últimos 6 segundos
+                    if (ultimoSegRestantes <= 6.0) {
+                        document.body.className = 'critical-emergency';
+                        display.classList.add('emergency');
+                    } else {
+                        document.body.className = '';
+                        display.classList.remove('emergency');
+                    }
+
+                    // Tentativas restantes (Morte Súbita)
+                    const tent = data.tentativas_restantes ?? 1;
+                    document.getElementById('attempts-icons').textContent = (tent > 0) ? '🔴' : '💀';
+                    document.getElementById('attempts-count-text').textContent = (tent > 0) ? '(1 Chance Única)' : '(Esgotado)';
+
+                    // Desafio
+                    if (data.desafio) {
+                        document.getElementById('clue-protocol-code').textContent = data.desafio.codigo_protocolo || 'SEC-LOCK';
+                        document.getElementById('clue-text').textContent = data.desafio.dica || 'Corte o condutor correto.';
+                    }
+
+                } else if (data.estado === 'DETONADO') {
+                    iniciarSequenciaDestruicao();
+                }
+
+                // 2. Sensores
+                const s = data.sensores || {};
+                const badgePorta = document.getElementById('badge-porta');
+                if (s.porta_aberta) {
+                    badgePorta.className = 'sensor-badge alert';
+                    badgePorta.textContent = 'Aberta (Luz)';
+                } else {
+                    badgePorta.className = 'sensor-badge safe';
+                    badgePorta.textContent = 'Fechada (Escuro)';
+                }
+
+                const badgeInterior = document.getElementById('badge-interior');
+                if (s.presenca_interna) {
+                    badgeInterior.className = 'sensor-badge alert';
+                    badgeInterior.textContent = 'Item Retirado / Movido';
+                } else {
+                    badgeInterior.className = 'sensor-badge safe';
+                    badgeInterior.textContent = 'Item no Lugar (Seguro)';
+                }
+
+                document.getElementById('sensor-mode-badge').textContent = 
+                    s.modo === 'hardware' ? 'Modo: Hardware Físico' : 'Modo: Simulação Local';
+
+                // 3. Tabela de Auditoria
+                const eventos = data.eventos || [];
+                const currentHash = JSON.stringify(eventos);
+                if (currentHash !== lastEventHash) {
+                    lastEventHash = currentHash;
+                    const tbody = document.getElementById('audit-table-body');
+                    if (eventos.length === 0) {
+                        tbody.innerHTML = '<tr><td colspan="3" style="text-align: center; color: var(--text-muted);">Nenhum evento registrado ainda.</td></tr>';
+                    } else {
+                        tbody.innerHTML = eventos.map(ev => `
+                            <tr>
+                                <td style="font-family: monospace; white-space: nowrap;">${ev.timestamp}</td>
+                                <td><span class="event-badge ev-${ev.tipo_evento}">${ev.tipo_evento}</span></td>
+                                <td>${ev.descricao}</td>
+                            </tr>
+                        `).join('');
+                    }
+                }
+
+                // 4. Timestamp
+                const agora = new Date();
+                const horaFormatada = agora.toLocaleTimeString('pt-BR') + '.' + String(agora.getMilliseconds()).padStart(3, '0');
+                document.getElementById('update-timestamp').textContent = `Conectado • Última atualização: ${horaFormatada}`;
+
+            } catch (err) {
+                document.getElementById('update-timestamp').textContent = 'Desconectado • Sem resposta da API';
+            }
+        }
+
+        // Enter no input do PIN executa desarmar
+        document.getElementById('pin-input').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                desarmarSistema();
+            }
+        });
+
+        // Polling contínuo rápido a cada 350ms para atualização precisa do timer
+        setInterval(atualizarStatus, 350);
+        atualizarStatus();
+    </script>
+</body>
+</html>
